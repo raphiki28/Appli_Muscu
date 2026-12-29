@@ -1,0 +1,10 @@
+{
+  "appId": "com.raphiki28.applimuscu",
+  "appName": "Appli Muscu",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#2e9e4f"
+    }
+  }
+}

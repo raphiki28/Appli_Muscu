@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Appli Muscu</string>
+    <string name="title_activity_main">Appli Muscu</string>
+    <string name="package_name">com.raphiki28.applimuscu</string>
+    <string name="custom_url_scheme">com.raphiki28.applimuscu</string>
+</resources>
