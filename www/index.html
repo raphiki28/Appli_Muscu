@@ -1049,7 +1049,7 @@ let lastNotifAt=-1,notifReady=false,notifInfo={};
 async function notifSetup(force){const ln=LN();if(!ln)return {ok:false};if(notifReady&&!force)return notifInfo;
   const out={};
   try{let p=await ln.checkPermissions();if(p.display!=='granted')p=await ln.requestPermissions();out.perm=p.display;
-    await ln.createChannel({id:'repos',name:'Fin du repos',description:'Signal de fin de repos pendant la séance',importance:5,vibration:true,visibility:1});
+    try{await ln.deleteChannel({id:'repos'})}catch(e){} // ancien canal sans motif de vibration (v1.0.2-1.0.3)
     try{const x=await ln.checkExactNotificationSetting();out.exact=x.exact_alarm}catch(e){out.exact='?'}
     out.ok=p.display==='granted';notifReady=out.ok}catch(e){out.ok=false;out.err=(e&&e.message)||String(e)}
   notifInfo=out;return out}
@@ -1059,7 +1059,7 @@ async function restNotif(){const ln=LN();if(!ln)return;
   if(!at)return;
   if(!notifReady)await notifSetup();
   try{const e=A&&A.exs[A.queue[A.pos]];
-    await ln.schedule({notifications:[{id:1,title:'⏱ Repos terminé',body:e?`${A.d?curName()+' : ':''}${e.name} — série ${A.set+1}/${e.sets}`:'Série suivante',channelId:'repos',schedule:{at:new Date(at),allowWhileIdle:true}}]})}catch(e){notifInfo.lastErr=(e&&e.message)||String(e)}}
+    await ln.schedule({notifications:[{id:1,title:'⏱ Repos terminé',body:e?`${A.d?curName()+' : ':''}${e.name} — série ${A.set+1}/${e.sets}`:'Série suivante',channelId:'repos_alerte',schedule:{at:new Date(at),allowWhileIdle:true}}]})}catch(e){notifInfo.lastErr=(e&&e.message)||String(e)}}
 const PERM={granted:'accordée ✅',denied:'refusée ❌',prompt:'pas encore demandée','prompt-with-rationale':'pas encore demandée'};
 async function testNotif(){
   const el=document.getElementById('ntest');if(!el)return;
@@ -1069,7 +1069,7 @@ async function testNotif(){
   let t=`Notifications : ${PERM[r.perm]||r.perm||'?'} · Alarmes précises : ${PERM[r.exact]||r.exact||'?'}`;
   if(r.err)t+=` · Erreur : ${r.err}`;
   if(notifInfo.lastErr)t+=` · Dernière erreur en séance : ${notifInfo.lastErr}`;
-  try{const res=await LN().schedule({notifications:[{id:2,title:'🔔 Test fin de repos',body:'Si tu vois ce message, la notification de fin de repos fonctionne.',channelId:'repos',schedule:{at:new Date(Date.now()+10000),allowWhileIdle:true}}]});
+  try{const res=await LN().schedule({notifications:[{id:2,title:'🔔 Test fin de repos',body:'Si tu vois ce message, la notification de fin de repos fonctionne.',channelId:'repos_alerte',schedule:{at:new Date(Date.now()+10000),allowWhileIdle:true}}]});
     t+=` · Notification programmée dans 10 s : verrouille l'écran maintenant.`+(res&&res.warning?` (Attention : ${res.warning.message||'heure approximative'})`:'')}
   catch(e){t+=` · Échec : ${(e&&e.message)||e}`}
   el.textContent=t;
