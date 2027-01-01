@@ -41,4 +41,7 @@
     <!-- Minuteur de repos : alarme exacte même écran verrouillé -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Export du planning vers l'agenda du téléphone -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 </manifest>

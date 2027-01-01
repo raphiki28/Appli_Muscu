@@ -5,7 +5,22 @@ Chaque section ci-dessous devient la note de version affichée sur GitHub.
 
 ## En préparation (prochaine version)
 
-- (rien pour l'instant)
+Prévue en v1.1.0. Testé sur écran de téléphone simulé ; pas encore testé sur le vrai téléphone.
+
+- **Séries d'échauffement** : réglage par exercice (0 à 3 séries, champ « Échauffement »).
+  Charges proposées automatiquement à partir de la charge de travail (1 série : 60 % × 8 ;
+  2 séries : 50 % × 8 puis 75 % × 4 ; 3 séries : 40 % × 8, 60 % × 5, 80 % × 3), récup 45 s,
+  bouton « Échauffement fait » ou « Passer ». Ne compte ni dans les stats ni dans la progression.
+  En duo, un seul échauffement pour vous deux, avec la charge de chacun.
+- **Ajouter un exercice pendant la séance** : bouton « ➕ Ajouter un exercice ». Il passe juste
+  après l'exercice en cours ; case à cocher pour l'ajouter aussi au programme. En duo, le
+  partenaire a ses propres charges (ou le calibrage si c'est sa première fois).
+- **Export vers l'agenda du téléphone** (Programmes > Semaine) : choix de l'agenda (ton agenda
+  Google), chaque séance devient un événement répété chaque semaine avec le détail.
+  Ré-exporter remplace les événements créés la fois précédente.
+- **Nettoyage** : onglets Nutrition, Activité, Sommeil et Corps retirés de l'Historique, ainsi que
+  les objectifs et la taille dans le Profil. Tes anciennes données restent stockées. L'import
+  de fichier ne lit plus que les exports d'activités Garmin.
 
 ## v1.0.4 — 1er janvier 2027
 

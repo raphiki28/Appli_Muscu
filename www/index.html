@@ -179,7 +179,7 @@ const TPL={
   'Jambes':['Squat barre','Presse à cuisses','Leg extension','Leg curl allongé','Hip thrust barre','Mollets debout machine']}},
 };
 
-const exFromLib=l=>{const e={id:uid0(),name:l.name,sets:l.sets,reps:l.repMin,weight:0,rest:prof().rest,mode:l.bw?'reps':'double',repMin:l.repMin,repMax:l.repMax,step:l.step,bw:l.bw};
+const exFromLib=l=>{const e={id:uid0(),name:l.name,wu:0,sets:l.sets,reps:l.repMin,weight:0,rest:prof().rest,mode:l.bw?'reps':'double',repMin:l.repMin,repMax:l.repMax,step:l.step,bw:l.bw};
   const m=S.exMem&&S.exMem[l.name];if(m){['weight','reps','step','mode','repMin','repMax'].forEach(k=>{if(m[k]!=null)e[k]=m[k]})}return e};
 function rememberEx(pr,name,pe){const D=ST.profiles[pr];if(!D||!pe)return;D.exMem=D.exMem||{};D.exMem[name]={weight:pe.weight,reps:pe.reps,step:pe.step,mode:pe.mode,repMin:pe.repMin,repMax:pe.repMax,bw:pe.bw,fail:pe.fail||0}}
 // retrouve l'exercice "source" (programme du profil concerné) d'un exercice de séance
@@ -261,8 +261,9 @@ function setF(pid,eid,k,v,type){
 function mv(pid,i,d){const a=P(pid).exercises,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];persist();render()}
 function delEx(pid,i){P(pid).exercises.splice(i,1);persist();render()}
 function delProg(pid){S.programs=S.programs.filter(p=>p.id!==pid);Object.values(S.plan.days).forEach(a=>{for(let j=a.length-1;j>=0;j--)if(a[j].kind==='muscu'&&a[j].ref===pid)a.splice(j,1)});persist();go('programs',null,{tab:'muscu'})}
+function runAddOpen(){addEx('__run__')}
 function addEx(pid){
-  modal(`<b>Ajouter un exercice</b><input id="q" placeholder="Rechercher (ex : curl, squat…)" oninput="pickList('${pid}')" style="margin:8px 0"><div id="pf"></div><div id="pl"></div><button onclick="modal('')">Fermer</button>`);
+  modal(`<b>Ajouter un exercice</b>${pid==='__run__'?`<p class="muted">Il sera fait juste après l'exercice en cours.</p><label style="font-size:14px;color:#222"><input type="checkbox" id="addprog" checked>Ajouter aussi à la séance « ${esc(A.name)} » pour les prochaines fois</label>`:''}<input id="q" placeholder="Rechercher (ex : curl, squat…)" oninput="pickList('${pid}')" style="margin:8px 0"><div id="pf"></div><div id="pl"></div><button onclick="modal('')">Fermer</button>`);
   pickList(pid);
 }
 function setFilt(pid,k,v){if(k==='g')fG=fG===v?'':v;else fE=fE===v?'':v;pickList(pid)}
@@ -282,11 +283,25 @@ function pickList(pid){
   if(q&&!L.some(l=>l.name.toLowerCase()===ql))h+=`<div class="card"><b>Créer « ${esc(q)} »</b><div class="muted">Choisis le matériel (règle le pas de charge) :</div><div class="row">${Object.keys(EQ).map(e=>`<button onclick="pickNew('${pid}','${e}')">${e}</button>`).join('')}</div></div>`;
   document.getElementById('pl').innerHTML=h||'<p class="muted">Aucun exercice.</p>';
 }
-function pick(pid,i){P(pid).exercises.push(exFromLib(allLib()[i]));persist();modal('');render()}
+function pick(pid,i){if(pid==='__run__')return runAdd(exFromLib(allLib()[i]));P(pid).exercises.push(exFromLib(allLib()[i]));persist();modal('');render()}
+// ajoute un exercice à la séance en cours (après l'exercice actuel), et au programme si demandé
+function runAdd(e){
+  const keep=!!(document.getElementById('addprog')||{}).checked;
+  pushUndo();
+  const back=A.d&&A.turn;if(back)swapTurn();
+  const host=A.host||ST.active,p=P(A.pid);
+  if(keep&&p){p.exercises.push(JSON.parse(JSON.stringify(e)));e.src={prof:host,pid:A.pid,ex:e.id};persist()}
+  else e.src={prof:host,mem:e.name};
+  const idx=A.exs.length;A.exs.push(e);
+  if(A.d)A.d.exs.push(partnerEx(e,A.d.prof));
+  A.queue.splice(A.pos+1,0,idx);
+  if(back)swapTurn();
+  modal('');persistA();render();
+}
 function pickNew(pid,equip){
   const name=document.getElementById('q').value.trim();if(!name)return;
   const l={name,group:fG&&fG!=='Mes exercices'?fG:'Mes exercices',equip,step:EQ[equip],sets:3,repMin:8,repMax:12,bw:equip==='Poids du corps'};
-  S.customLib.push(l);P(pid).exercises.push(exFromLib(l));persist();modal('');render();
+  S.customLib.push(l);persist();if(pid==='__run__')return runAdd(exFromLib(l));P(pid).exercises.push(exFromLib(l));persist();modal('');render();
 }
 function openTpl(){
   modal(`<b>Créer depuis un modèle</b><p class="muted">Crée une séance par jour. Il te restera à renseigner tes charges.</p>`+
@@ -531,9 +546,13 @@ function weekV(){
     });
     h+=`</div>`;
   });
-  const g=S.gcal||{};
-  h+=`<div class="card"><b>📆 Synchroniser avec Google Agenda</b><p class="muted">Crée un événement récurrent chaque semaine pour chaque séance, avec le détail dans la description. Re-synchroniser remplace les événements créés la fois précédente. Notion Calendar affiche Google Agenda, donc ça apparaît aussi dans Notion.</p>
-  <button class="primary" onclick="gcalSync(this)">${g.at?'Re-synchroniser':'Synchroniser'}</button><div id="gsync" class="muted" style="margin-top:6px">${g.at?`Dernière synchro : ${new Date(g.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(g.ids||[]).length} événement(s))`:''}</div></div>`;
+  if(NATIVE){const c=S.calExport||{};
+    h+=`<div class="card"><b>📆 Exporter vers mon agenda</b><p class="muted">Ajoute chaque séance de ta semaine type dans l'agenda du téléphone (choisis ton agenda Google : elles apparaîtront dans Google Agenda). Événements répétés chaque semaine, avec le détail. Ré-exporter remplace ceux créés la fois précédente, sans toucher à tes autres rendez-vous.</p>
+    <div class="row"><button class="primary" onclick="calExport()">${c.at?'Ré-exporter':'Exporter'}</button>${c.calId?`<button class="chip" onclick="calChange()">Changer d'agenda</button>`:''}</div>
+    <div id="cexp" class="muted" style="margin-top:6px">${c.at?`Dernier export : ${new Date(c.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(c.ids||[]).length} séance(s))`:''}</div></div>`;
+  }else{const g=S.gcal||{};
+  h+=`<div class="card"><b>📆 Synchroniser avec Google Agenda</b><p class="muted">Crée un événement récurrent chaque semaine pour chaque séance, avec le détail dans la description. Re-synchroniser remplace les événements créés la fois précédente.</p>
+  <button class="primary" onclick="gcalSync(this)">${g.at?'Re-synchroniser':'Synchroniser'}</button><div id="gsync" class="muted" style="margin-top:6px">${g.at?`Dernière synchro : ${new Date(g.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(g.ids||[]).length} événement(s))`:''}</div></div>`;}
   return h;
 }
 function planAdd(i){
@@ -613,9 +632,6 @@ function homeV(){
   const pr=prof();
   let h=`<h2>Salut${pr.name?' '+esc(pr.name):''} 👋</h2>`;
   if(A)h+=`<div class="card hero"><div class="muted">Séance en cours</div><div class="big">${esc(A.name)}</div><div class="muted">Exercice ${Math.min(A.pos+1,A.queue.length)}/${A.queue.length}</div><button class="primary wide" onclick="go('run')">▶ Reprendre</button></div>`;
-  {const t=S.daily[todayK()]||{},p=prof(),sl=dSeries('sleep',3),la=[...S.acts].sort((a,b)=>b.date-a.date)[0];
-   const cells=[['👣 Pas',t.steps!=null?fmt(t.steps)+' / '+fmt(p.stepsGoal):'—'],['🍽 Calories',t.kcalIn!=null?fmt(t.kcalIn)+' / '+fmt(p.kcalGoal):'—'],['😴 Sommeil',sl.length?fmt(sl[sl.length-1].y)+' h':'—'],['🏃 Dernière activité',la?SPORTS[la.type].l+' · '+df(la.date):'—']];
-   h+=`<div class="card" onclick="go('life',null,{tab:'act'})"><div class="muted">Aujourd'hui</div><div class="grid2" style="margin-top:4px">${cells.map(([l,v])=>`<div><div class="muted">${l}</div><b>${v}</b></div>`).join('')}</div></div>`;}
   const progs=S.programs.filter(p=>p.exercises.length);
   if(!progs.length)return h+`<div class="card"><b>Aucune séance prête</b><p class="muted">Crée ton programme à partir d'un modèle (PPL, Full body…) ou de zéro.</p><button class="primary" onclick="openTpl()">📋 Créer depuis un modèle</button> <button onclick="go('programs')">Mes séances</button></div>`;
   const sorted=progs.map((p,i)=>({p,i,d:lastDone(p)})).sort((a,b)=>a.d-b.d||a.i-b.i);
@@ -650,7 +666,7 @@ function editV(p){
     const f=(k,lab,step='1')=>{const w=k==='weight'&&!e.bw&&!(+e.weight);return `<div><label>${lab}</label><input type="number" inputmode="decimal" step="${step}" value="${w?'':esc(e[k])}" ${w?'placeholder="à renseigner" style="border-color:#e8900c"':''} oninput="setF('${p.id}','${e.id}','${k}',this.value,'number')"></div>`};
     const opts=Object.entries(MODES).map(([k,v])=>`<option value="${k}" ${e.mode===k?'selected':''}>${v}</option>`).join('');
     h+=`<div class="card"><label>Exercice ${i+1}</label><input value="${esc(e.name)}" oninput="setF('${p.id}','${e.id}','name',this.value,'text')">
-    <div class="grid" style="margin-top:6px">${f('sets','Séries')}${f('reps','Répétitions')}${f('weight',e.bw?'Lest (kg)':'Charge (kg)','0.5')}${f('rest','Repos (s)','5')}${f('step','Pas charge (kg)','0.5')}
+    <div class="grid" style="margin-top:6px">${f('wu','Échauffement')}${f('sets','Séries')}${f('reps','Répétitions')}${f('weight',e.bw?'Lest (kg)':'Charge (kg)','0.5')}${f('rest','Repos (s)','5')}${f('step','Pas charge (kg)','0.5')}
     <div><label>Progression</label><select onchange="setF('${p.id}','${e.id}','mode',this.value,'text');render()">${opts}</select></div>
     ${e.mode==='double'?f('repMin','Reps min')+f('repMax','Reps max'):''}</div>
     <div class="row" style="margin-top:8px"><button onclick="mv('${p.id}',${i},-1)">↑</button><button onclick="mv('${p.id}',${i},1)">↓</button><button onclick="confirm2(this,()=>delEx('${p.id}',${i}))">Supprimer</button></div></div>`;
@@ -658,6 +674,14 @@ function editV(p){
   return h+`<button onclick="addEx('${p.id}')">+ Ajouter un exercice</button>
   <div style="margin-top:24px"><button onclick="confirm2(this,()=>delProg('${p.id}'))">Supprimer la séance</button></div>`;
 }
+// séries d'échauffement : charges proposées en % de la charge de travail
+const WU_PCT={1:[[.6,8]],2:[[.5,8],[.75,4]],3:[[.4,8],[.6,5],[.8,3]]};
+function wuPlan(e){const n=Math.min(3,Math.max(0,Math.round(+e.wu||0)));if(!n)return [];const st=+e.step||2.5,w=+e.weight||0;
+  return WU_PCT[n].map(([p,r])=>{const x=Math.floor(w*p/st)*st;return {reps:r,w:x>0?r2(x):0}})}
+const wuTxt=(e,i)=>{const s=wuPlan(e)[i];if(!s)return '';return `${s.reps} reps × ${s.w?fmt(s.w)+' kg':'charge légère'}`};
+function wuLeft(ei){const e=A.exs[ei];if(!(+e.wu>0)||isCal(ei)||(e.bw&&!(+e.weight))||A.set>0||(A.res[ei]||[]).length||(A.d&&A.turn))return 0;return Math.max(0,wuPlan(e).length-((A.wu&&A.wu[ei])||0))}
+function wuDone(){pushUndo();const ei=A.queue[A.pos],e=A.exs[ei];A.wu=A.wu||{};A.wu[ei]=(A.wu[ei]||0)+1;A.restUntil=Date.now()+Math.min(45,+e.rest||60)*1000;persistA();render()}
+function wuSkip(){pushUndo();const ei=A.queue[A.pos];A.wu=A.wu||{};A.wu[ei]=99;A.restUntil=0;persistA();render()}
 function runV(){
   if(A.pos>=A.queue.length)return `<button class="primary" onclick="finishSession()">Terminer la séance</button>`;
   const ei=A.queue[A.pos],e=A.exs[ei],n=+e.sets||1,k=A.set;
@@ -667,6 +691,16 @@ function runV(){
   const busy=A.swaps[ei];
   if(busy!=null&&k===n-1&&!A.reminded[ei])
     h+=`<div class="banner">⚠️ Dernière série : va vérifier si <b>${esc(A.exs[busy].name)}</b> est libre.<div class="row" style="margin-top:6px"><button onclick="ackRem(${ei})">OK, vérifié</button></div></div>`;
+  const wl=wuLeft(ei),wi=wl?wuPlan(e).length-wl:0;
+  if(wl){
+    h+=`<div class="card"><div class="big">${esc(e.name)}</div><div class="muted">🔥 Échauffement ${wi+1} / ${wuPlan(e).length}${A.d?' · pour vous deux':''}</div>
+    <div class="big" style="margin-top:8px">${wuTxt(e,wi)}</div>
+    ${A.d?`<div class="muted" style="margin-top:6px">${esc(otherName())} : ${needsCal(A.d.exs[ei])?'calibrage':wuTxt(A.d.exs[ei],wi)||'—'}</div>`:''}`;
+    if(resting)h+=`<div style="margin-top:14px;text-align:center"><div class="muted">Récup — prochain échauffement</div><div class="big" id="cd">${cd()}</div><button onclick="skipRest()">Passer</button></div>`;
+    else h+=`<p class="muted">Série légère pour préparer les muscles : elle ne compte ni dans les stats ni dans la progression.</p><button class="primary wide" onclick="wuDone()">✅ Échauffement fait</button><button onclick="wuSkip()">Passer l'échauffement</button>`;
+    h+=`</div><div class="row"><button onclick="runAddOpen()">➕ Ajouter un exercice</button><button onclick="skipEx()">Passer l'exercice</button>${undoStack.length?'<button onclick="undo()">↩ Annuler</button>':''}</div>`;
+    return h+`<button onclick="confirm2(this,finishSession)">Terminer la séance</button>`;
+  }
   h+=`<div class="card"><div class="big">${esc(e.name)}</div><div class="muted">Série ${k+1} / ${n}</div>
   <div class="big" style="margin-top:8px">${isCal(ei)?'Objectif ≈ '+e.reps+' reps · charge libre':e.reps+' reps × '+wTxt(e)}</div>${dots(A.res[ei])}
   ${A.d?(()=>{const o=A.d.exs[ei],oc=(A.d.cal&&A.d.cal[ei])||needsCal(o);return `<div class="muted" style="margin-top:6px">${esc(otherName())} : ${oc?'calibrage':o.reps+' × '+wTxt(o)} ${dots(A.d.res[ei])}</div>`})():''}`;
@@ -677,7 +711,7 @@ function runV(){
   else h+=`<div class="colors"><button class="g" onclick="mark('g')">Réussie</button><button class="o" onclick="mark('o')">Limite</button><button class="r" onclick="mark('r')">Échec</button></div>`;
   h+=`</div><div class="row">`;
   if(k===0&&A.pos<A.queue.length-1&&(!A.d||(A.turn===0&&!(A.res[ei]||[]).length)))h+=`<button onclick="openSwap()">🔄 Machine prise ? Intervertir</button>`;
-  h+=`<button onclick="skipEx()">Passer l'exercice</button>${undoStack.length?'<button onclick="undo()">↩ Annuler</button>':''}</div>`;
+  h+=`<button onclick="runAddOpen()">➕ Ajouter un exercice</button><button onclick="skipEx()">Passer l'exercice</button>${undoStack.length?'<button onclick="undo()">↩ Annuler</button>':''}</div>`;
   const next=A.queue.slice(A.pos+1).map(i=>esc(A.exs[i].name));
   if(next.length)h+=`<div class="card"><div class="muted">À suivre</div>${next.join('<br>')}</div>`;
   return h+`<button onclick="confirm2(this,finishSession)">Terminer la séance</button>`;
@@ -902,12 +936,8 @@ function dailyTabV(group){
   return h+dailyForm(group);
 }
 function lifeV(){
-  const tab=view.tab||'perf';
-  const T=[['perf','Perfs'],['act','Activité'],['nutri','Nutrition'],['sleep','Sommeil'],['body','Corps']];
-  let h=`<div class="tabs" style="overflow-x:auto">${T.map(([k,l])=>`<button class="${tab===k?'primary':''}" style="padding:8px 6px;font-size:13px" onclick="go('life',null,{tab:'${k}'})">${l}</button>`).join('')}</div>`;
-  if(tab==='perf')return h+perfTabV();
-  if(tab==='body')return h+bodyV();
-  return h+dailyTabV(tab);
+  // v1.1 : seules les perfs restent (muscu, course, autres sports). Poids, pas, sommeil viendront via Health Connect.
+  return perfTabV()+`<button class="full" style="margin-top:14px" onclick="go('history')">🗓 Historique des séances muscu</button>`;
 }
 
 // ---------- import de fichiers (CSV Garmin, balance, etc.) ----------
@@ -966,20 +996,8 @@ function doImportCSV(txt){
       const key=dk(a.date)+a.type+Math.round((a.dist||0)*10)+Math.round(a.dur||0);
       if(keys.has(key))return;keys.add(key);S.acts.push(a);nA++;
     });
-  }else{ // données journalières / corps
-    const map=[['steps',col(/^pas$/,/^pas /,/steps/,/nombre de pas/)],['sleep',col(/sommeil/,/sleep/)],['kcalOut',col(/calories depensees/,/calories brulees/,/active calories|calories burned|total calories/)],
-      ['kcalIn',col(/calories consommees/,/^energie/,/^calories$/,/energy|kcal/)],['prot',col(/proteine/,/protein/)],['carb',col(/glucide/,/carb/)],['lip',col(/lipide/,/^fat \(g\)|^fat$|total fat/)]].filter(x=>x[1]>=0);
-    const bmap=[['weight',col(/^poids/,/weight/)],['fat',col(/graisse/,/body fat|fat %|fat mass %/)],['muscle',col(/masse musc/,/muscle/)],['water',col(/^eau/,/water/)]].filter(x=>x[1]>=0);
-    if(!map.length&&!bmap.length)return 'Aucune colonne reconnue (pas, sommeil, calories, poids…).';
-    rows.slice(1).forEach(r=>{
-      const date=cdate(r[cDate]);if(!date)return;
-      if(map.length){const k=dk(date),e=S.daily[k]||{};let any=false;
-        map.forEach(([key,c])=>{let v=key==='sleep'&&String(r[c]).includes(':')?cdur(r[c]):cnum(r[c],sep);if(v!=null){e[key]=key==='sleep'&&v>24?r2(v/60):r2(v);any=true}});
-        if(any){S.daily[k]=e;nD++}}
-      if(bmap.length){const e={id:uid0(),date};let any=false;bmap.forEach(([key,c])=>{const v=cnum(r[c],sep);if(v!=null){e[key]=v;any=true}});
-        if(any&&!S.body.some(b=>dk(b.date)===dk(date)&&b.weight===e.weight)){S.body.push(e);nB++}}
-    });
-    S.body.sort((a,b)=>a.date-b.date);
+  }else{ // v1.1 : seuls les exports d'activités sont importés
+    return "Ce fichier ne contient pas de liste d'activités (colonne « Type d'activité »). Le suivi du poids, des pas et du sommeil arrivera plus tard via Health Connect.";
   }
   persist();
   return `✅ Import terminé : ${nA} activité(s), ${nD} journée(s), ${nB} mesure(s) corporelle(s).${skipped?` ${skipped} séance(s) de muscu ignorée(s) (déjà suivies dans l'appli).`:''}`;
@@ -1004,7 +1022,7 @@ function profileV(){
   ${ST.order.map(k=>`<div class="row between" style="margin-top:6px"><div>${k===ST.active?'✅ ':''}<b>${esc(pname(k))}</b></div><div class="row" style="flex-wrap:nowrap">${k!==ST.active?`<button class="chip" onclick="switchProf('${k}')">Utiliser</button><button class="chip" onclick="confirm2(this,()=>delProf('${k}'))">✕</button>`:'<span class="muted">profil actif</span>'}</div></div>`).join('')}
   <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="np" placeholder="Prénom du nouveau profil"><button onclick="newProf()">+ Ajouter</button></div></div>
   <div class="card"><b>Profil de ${esc(pname(ST.active))}</b><label>Prénom</label><input value="${esc(p.name)}" oninput="prof().name=this.value;persist()">
-  <label>Taille (cm) — pour l'IMC</label><input inputmode="decimal" value="${p.height??''}" placeholder="ex : 178" oninput="setProf('height',this.value)"></div>
+</div>
   <div class="card"><b>Repos</b><label>Temps de repos par défaut (secondes)</label>
   <div class="row">${[45,60,90,120,150,180].map(v=>chip(p.rest===v,v+' s',`setRest(${v})`)).join('')}</div>
   <label>Autre valeur</label><input type="number" inputmode="numeric" value="${p.rest}" onchange="setRest(num(this.value)||60)">
@@ -1014,14 +1032,9 @@ function profileV(){
   <label style="font-size:15px;color:#222"><input type="checkbox" ${p.sound?'checked':''} onchange="prof().sound=this.checked;persist()">Bip sonore</label>
   <label style="font-size:15px;color:#222"><input type="checkbox" ${p.vibrate?'checked':''} onchange="prof().vibrate=this.checked;persist()">Vibration (Android)</label>
   ${NATIVE?`<button style="margin-top:8px" onclick="testNotif()">🔔 Tester la fin de repos (10 s)</button><div id="ntest" class="muted" style="margin-top:6px"></div>`:''}</div>
-  <div class="card"><b>Objectifs</b><div class="grid2">
-  <div><label>Pas / jour</label><input inputmode="numeric" value="${p.stepsGoal}" oninput="setProf('stepsGoal',this.value)"></div>
-  <div><label>Calories / jour</label><input inputmode="numeric" value="${p.kcalGoal}" oninput="setProf('kcalGoal',this.value)"></div>
-  <div><label>Protéines / jour (g)</label><input inputmode="numeric" value="${p.protGoal}" oninput="setProf('protGoal',this.value)"></div>
-  <div><label>Sommeil (h)</label><input inputmode="decimal" value="${p.sleepGoal}" oninput="setProf('sleepGoal',this.value)"></div></div></div>
-  <div class="card"><b>Importer des données</b><p class="muted">Fichier CSV : export des activités Garmin Connect (site web &gt; Activités &gt; Exporter CSV), export de ta balance, pas, sommeil ou nutrition. Les colonnes sont reconnues automatiquement, les doublons ignorés.</p>
+  <div class="card"><b>Importer des données</b><p class="muted">Fichier CSV des activités Garmin Connect (site web &gt; Activités &gt; Exporter CSV). Les sorties sont classées par sport, les doublons ignorés.</p>
   <input type="file" accept=".csv,text/csv,text/plain" onchange="importCSV(this)"><div id="impres" class="muted" style="margin-top:6px"></div>
-  <p class="muted">Synchro automatique Health Connect (Garmin, Foodvisor…) : prévue dans la version Android de l'appli.</p></div>
+</div>
   <div class="card"><b>Sauvegarde</b><p class="muted">${appRef?'Tes données sont synchronisées avec ton compte (téléphone et ordinateur).':'Tes données sont gardées sur cet appareil.'}</p>
   <button onclick="copyExport(this)">Copier l'export</button><div id="exp"></div>
   <label>Importer un export</label><textarea id="imp" rows="4" placeholder="Colle ici un export"></textarea>
@@ -1081,6 +1094,48 @@ if(NATIVE){try{const App=window.Capacitor.Plugins.App;App&&App.addListener('back
   if(view.name!=='home'&&view.name!=='run'){go('home');return}
   if(view.name==='run'){go('home');return}
   App.minimizeApp?App.minimizeApp():App.exitApp()})}catch(e){}}
+
+// ---------- export du planning vers l'agenda du téléphone (module @ebarooni/capacitor-calendar) ----------
+const CAL=()=>NATIVE&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorCalendar;
+const cexp=t=>{const el=document.getElementById('cexp');if(el)el.textContent=t};
+async function calExport(){
+  const C=CAL();if(!C){cexp("Export indisponible : module agenda absent.");return}
+  try{cexp("Accès à l'agenda…");
+    const p=await C.requestFullCalendarAccess();
+    if(!p||p.result!=='granted'){cexp("❌ Accès à l'agenda refusé. Autorise-le dans Réglages Android > Applis > Appli Muscu > Autorisations > Agenda.");return}
+    const cals=(((await C.listCalendars())||{}).result||[]).filter(c=>c.allowsContentModifications!==false);
+    if(!cals.length){cexp("Aucun agenda modifiable trouvé sur le téléphone.");return}
+    const saved=S.calExport&&S.calExport.calId;
+    if(!saved||!cals.some(c=>c.id===saved)){calPick(cals);return}
+    await calDoExport(saved);
+  }catch(e){cexp('❌ '+((e&&e.message)||e))}
+}
+function calChange(){if(S.calExport)S.calExport.calId=null;calExport()}
+function calPick(cals){
+  cexp('');
+  modal(`<b>Dans quel agenda ?</b><p class="muted">Choisis ton agenda Google (ton adresse Gmail) pour que les séances apparaissent dans Google Agenda.</p>
+  ${cals.map(c=>`<button class="full" onclick="modal('');calDoExport('${String(c.id).replace(/'/g,'')}')">${esc(c.title||'Agenda')}<br><span class="muted">${esc(c.accountName||'')}</span></button>`).join('')}
+  <button onclick="modal('')">Annuler</button>`);
+}
+async function calDoExport(calId){
+  const C=CAL();if(!C)return;
+  try{
+    const old=(S.calExport&&S.calExport.ids)||[];
+    if(old.length){cexp('Suppression des anciens événements…');try{await C.deleteEventsById({ids:old,span:1})}catch(e){}}
+    const ws=weekStart(Date.now()),ids=[],all=[];
+    for(let d=0;d<7;d++)(S.plan.days[d]||[]).forEach(it=>{const inf=planInfo(it);if(inf)all.push([d,it,inf])});
+    let n=0;
+    for(const [d,it,inf] of all){
+      cexp(`Création des événements (${++n}/${all.length})…`);
+      const st=new Date(ws+d*864e5),[hh,mm]=(it.time||'18:00').split(':').map(Number);st.setHours(hh,mm,0,0);
+      const r=await C.createEvent({title:`${inf.icon} ${inf.name}`,calendarId:calId,startDate:st.getTime(),endDate:st.getTime()+inf.dur*60000,
+        description:inf.desc+'\n\n— Appli Muscu',recurrence:{frequency:'weekly',byWeekDay:[d+1]}});
+      if(r&&r.id)ids.push(String(r.id));
+    }
+    S.calExport={calId,ids,at:Date.now()};persist();render();
+    cexp(`✅ ${all.length} séance(s) ajoutée(s) à ton agenda, chaque semaine.`+(ids.length<all.length?` (${all.length-ids.length} ne pourront pas être remplacées automatiquement)`:''));
+  }catch(e){cexp('❌ '+((e&&e.message)||e))}
+}
 
 // ---------- rendu ----------
 function render(){
