@@ -1,9 +1,10 @@
 name: Construire l'appli Android
 
+# Une version n'est construite et publiée que lorsqu'on pose une étiquette de version (ex : v1.1.0).
+# Les envois ordinaires sur main ne déclenchent rien.
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -13,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BUILD_NUMBER: ${{ github.run_number }}
+      VERSION_NAME: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,16 +42,19 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Renommer l'APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "AppliMuscu-v1.0.${{ github.run_number }}.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "AppliMuscu-${{ github.ref_name }}.apk"
+
+      - name: Extraire les notes de version
+        run: |
+          awk -v t="## ${{ github.ref_name }}" 'index($0,t)==1{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Pas de notes pour cette version." > notes.md
+          printf '\n---\nInstallation : télécharger le fichier .apk ci-dessous sur le téléphone puis l'"'"'ouvrir. La nouvelle version s'"'"'installe par-dessus l'"'"'ancienne, sans perdre les données.\n' >> notes.md
 
       - name: Publier l'APK (page Releases)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Appli Muscu v1.0.${{ github.run_number }}
-          body: |
-            Version construite automatiquement à partir du commit ${{ github.sha }}.
-            Sur le téléphone : télécharger le fichier .apk ci-dessous puis l'ouvrir pour installer.
-            Une nouvelle version s'installe par-dessus l'ancienne, sans perdre les données.
-          files: AppliMuscu-v1.0.${{ github.run_number }}.apk
+          tag_name: ${{ github.ref_name }}
+          name: Appli Muscu ${{ github.ref_name }}
+          body_path: notes.md
+          files: AppliMuscu-${{ github.ref_name }}.apk
           make_latest: true

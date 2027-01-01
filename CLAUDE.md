@@ -9,3 +9,8 @@
   données stockées dans un ancien format.
 - Ne jamais changer `appId` ni la keystore : sinon la mise à jour efface les données.
 - Consigner versions et décisions dans Notion (projet « Appli muscu »).
+- Publication : ne JAMAIS publier une version à chaque modification. On regroupe plusieurs
+  changements, on les teste, et on publie seulement quand Raphaël le demande, avec une note
+  de version. Les changements s'accumulent dans CHANGELOG.md (section « En préparation »).
+  Pour publier : renommer cette section en « ## vX.Y.Z — date », commit, puis
+  `git tag vX.Y.Z && git push origin vX.Y.Z` (c'est l'étiquette qui déclenche la fabrication).
